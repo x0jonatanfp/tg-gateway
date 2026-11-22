@@ -393,7 +393,7 @@ describe("contrato del despacho", () => {
 		);
 		const unknown = await runTelegramAction(deps, "send_text", {
 			text: "x",
-			fichero: "/tmp/a.jpg",
+			unknown_param: "/tmp/a.jpg",
 		});
 		expect(unknown.text).toContain("Parámetros desconocidos");
 		expect(unknown.text).toContain("text, parse_mode, chat");

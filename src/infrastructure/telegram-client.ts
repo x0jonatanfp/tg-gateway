@@ -386,8 +386,8 @@ export class TelegramClient implements TelegramPort {
 			});
 			if (!res.ok) {
 				const reason = await res.text().catch(() => "");
-				const esErrorDeFormato = /parse|entit/i.test(reason);
-				if (!esErrorDeFormato) {
+				const isFormatError = /parse|entit/i.test(reason);
+				if (!isFormatError) {
 					// No es un problema de Markdown (p. ej. "chat not found",
 					// token inválido): reintentar sin parse_mode no arregla nada.
 					logger.warn("sendMessage falló (sin fallback)", {

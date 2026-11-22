@@ -1078,9 +1078,9 @@ describe("TelegramClient — recuperación del circuit breaker", () => {
 
 		// Y no está atascado: tras otro cooldown vuelve a intentar la red.
 		await new Promise((r) => setTimeout(r, 60));
-		const antes = vi.mocked(fetch).mock.calls.length;
+		const beforeCount = vi.mocked(fetch).mock.calls.length;
 		await client.deleteMessage("1", 4);
-		expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(antes);
+		expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(beforeCount);
 	});
 
 	it("una prueba colgada caduca y otra llamada puede relevarla", async () => {
@@ -1090,13 +1090,13 @@ describe("TelegramClient — recuperación del circuit breaker", () => {
 			circuitBreakerCooldownMs: 20,
 			circuitBreakerHalfOpenMs: 30,
 		});
-		let resolverPrueba: ((value: Response) => void) | undefined;
+		let resolveProbe: ((value: Response) => void) | undefined;
 		vi.mocked(fetch)
 			.mockRejectedValueOnce(transientErr())
 			.mockImplementationOnce(
 				() =>
 					new Promise<Response>((resolve) => {
-						resolverPrueba = resolve;
+						resolveProbe = resolve;
 					}),
 			)
 			.mockResolvedValueOnce(
@@ -1105,7 +1105,7 @@ describe("TelegramClient — recuperación del circuit breaker", () => {
 
 		await client.deleteMessage("1", 1); // threshold 1 → abre
 		await new Promise((r) => setTimeout(r, 25));
-		const colgada = client.deleteMessage("1", 2); // toma la prueba y no responde
+		const hangingCall = client.deleteMessage("1", 2); // toma la prueba y no responde
 		await new Promise((r) => setTimeout(r, 10));
 		expect(client.breakerInfo().state).toBe("half_open");
 		expect(client.breakerInfo().probeInFlight).toBe(true);
@@ -1116,8 +1116,8 @@ describe("TelegramClient — recuperación del circuit breaker", () => {
 		expect(client.breakerInfo().state).toBe("closed");
 
 		// Limpieza: resolvemos la prueba vieja para no dejar promesas colgadas.
-		resolverPrueba?.(okResponse({ ok: true, result: { message_id: 1, chat: { id: 1 } } }));
-		await colgada;
+		resolveProbe?.(okResponse({ ok: true, result: { message_id: 1, chat: { id: 1 } } }));
+		await hangingCall;
 	});
 
 	it("probeHealth cierra el breaker cuando Telegram responde", async () => {
