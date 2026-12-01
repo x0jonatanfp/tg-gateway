@@ -1,6 +1,3 @@
-// Fuente única de las acciones de la tool `telegram` y de sus parámetros.
-// La validación y el test de coherencia con el esquema la usan: al añadir un
-// parámetro hay que tocar aquí, en `tool-definitions.ts` y en el caso de uso.
 
 export const VALID_ACTIONS = [
 	"status",
@@ -15,11 +12,8 @@ export const VALID_ACTIONS = [
 export type TelegramAction = (typeof VALID_ACTIONS)[number];
 
 export interface ActionParamSpec {
-	/** Parámetros que la acción exige. */
 	required: readonly string[];
-	/** Parámetros que la acción acepta sin exigirlos. */
 	optional: readonly string[];
-	/** true si la acción escribe en Telegram (todo salvo status). */
 	writes: boolean;
 }
 

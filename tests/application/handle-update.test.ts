@@ -325,11 +325,6 @@ describe("HandleUpdateUseCase", () => {
 			expect(handled).toBe(false);
 		});
 
-		// El toque de un botón inline trae como data el comando que el usuario
-		// habría tecleado. Sin handler específico debe seguir el mismo camino
-		// que un mensaje: al handler por defecto. Antes se descartaba, así que
-		// los botones inline de un comando registrado por otro servicio no
-		// hacían nada al pulsarlos.
 		it("forwards callback to __default__ when no specific handler matches", async () => {
 			registry.register("__default__", "https://hook.example.com/default");
 			const update = makeCallbackUpdate(
@@ -372,8 +367,6 @@ describe("HandleUpdateUseCase", () => {
 	});
 
 	describe("enlaces", () => {
-		// Sin la función de descargas un enlace es texto como cualquier otro: llega
-		// al webhook del handler, no se intercepta ni lanza procesos.
 		it.each([
 			"https://youtube.com/watch?v=abc",
 			"https://soundcloud.com/artist/track",

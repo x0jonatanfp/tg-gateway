@@ -29,8 +29,6 @@ describe("logger", () => {
 
 		addRequestId(info as never);
 
-		// El formato de consola añade los metadatos que sobren: si `requestId`
-		// existe aunque sea `undefined`, cada línea sale con un " {}" de más.
 		expect(Object.keys(info)).toEqual(["level", "message"]);
 	});
 

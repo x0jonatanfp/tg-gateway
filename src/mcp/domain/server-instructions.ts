@@ -1,12 +1,3 @@
-/**
- * Instrucciones del servidor (campo estándar `instructions` del `initialize`
- * de MCP). Lo que el asistente necesita para usarlo bien viaja con el servidor y cualquier cliente MCP las
- * incorpora a su prompt. El detalle de cada parámetro vive en el esquema de la
- * tool; aquí solo van las reglas de uso, seguridad, límites y diagnóstico.
- *
- * Toda acción que se nombre aquí debe existir en la tool: lo vigila
- * tests/server-instructions.test.ts.
- */
 export const TELEGRAM_SERVER_INSTRUCTIONS = `Eres el canal privado de Telegram de esta máquina. La tool \`telegram\` habla con tg-gateway; tú solo decides cuándo y qué se envía. El detalle de cada parámetro está en el esquema de la tool.
 
 ## Cuándo usarlo

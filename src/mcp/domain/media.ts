@@ -6,11 +6,6 @@ export type MediaKind = "photo" | "video";
 const PHOTO_EXTENSIONS = [".jpg", ".jpeg", ".png"] as const;
 const VIDEO_EXTENSIONS = [".mp4"] as const;
 
-/**
- * El gateway lee el fichero desde su propio directorio de trabajo, así que la
- * ruta tiene que ser absoluta. Además solo etiqueta bien ciertas extensiones:
- * `send-photo` distingue jpg/jpeg del resto y `send-video` asume MP4.
- */
 export function validateMediaPath(
 	filePath: string,
 	kind: MediaKind,

@@ -299,10 +299,6 @@ async function dispatch(
 	}
 }
 
-/**
- * Despacha `telegram(action, params)`. Todo el envío pasa por aquí: validación
- * local primero y, solo si está limpio, una llamada al gateway.
- */
 export async function runTelegramAction(
 	deps: TelegramUseCaseDeps,
 	action: string,

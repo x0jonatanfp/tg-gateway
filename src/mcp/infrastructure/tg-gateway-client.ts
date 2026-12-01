@@ -19,13 +19,10 @@ type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 type GatewayTimeout = "text" | "media" | "album" | "markup" | "health";
 
 export interface TgGatewayClientOptions {
-	/** Inyectable para tests; por defecto, el fetch global. */
 	fetchImpl?: FetchLike;
 	timeouts?: Partial<Record<GatewayTimeout, number>>;
 }
 
-// Mismos márgenes que los timeouts del gateway: los multipart viajan enteros y
-// merecen más margen que una llamada JSON.
 const DEFAULT_TIMEOUTS: Record<GatewayTimeout, number> = {
 	text: 15_000,
 	media: 60_000,
@@ -82,10 +79,6 @@ function readHealth(data: unknown): TgHealth {
 	};
 }
 
-/**
- * Cliente HTTP de tg-gateway. No propaga el cuerpo de error del gateway: puede
- * llevar detalles internos y la regla es no devolver ni registrar el chat_id.
- */
 export class TgGatewayClient implements TgGatewayPort {
 	private readonly baseUrl: string;
 	private readonly fetchImpl: FetchLike;

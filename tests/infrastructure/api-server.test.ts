@@ -48,7 +48,6 @@ function createApp(circuit?: {
 		sendChatAction: vi.fn().mockResolvedValue(undefined),
 	} as unknown as TelegramPort;
 
-	// Build the express app internally without calling listen
 	const server = new ApiServer(
 		0,
 		sendMessage,
@@ -61,7 +60,6 @@ function createApp(circuit?: {
 		circuit,
 	);
 
-	// Access the internal express app for supertest
 	const app = (server as unknown as { app: express.Application }).app;
 
 	return {
@@ -88,9 +86,6 @@ describe("ApiServer", () => {
 			expect(res.body).toHaveProperty("uptime");
 		});
 
-		// `ok` significa "Telegram responde", no "el proceso contesta": con el
-		// breaker abierto el endpoint decía ok:true igual y no había forma de
-		// distinguirlo desde fuera.
 		it("con el breaker cerrado y sin fallos, ok en true", async () => {
 			const { app } = createApp({
 				info: () => ({ state: "closed", failures: 0 }),
@@ -435,10 +430,6 @@ describe("ApiServer", () => {
 			]);
 		});
 
-		// Un webhook puede llevar credenciales en el userinfo, y ese token autoriza
-		// a inyectar updates de Telegram como si vinieran del chat configurado.
-		// Servirlo en claro convertía un endpoint de diagnóstico en un filtrado de
-		// credenciales.
 		it("no filtra las credenciales embebidas en la URL del webhook", async () => {
 			const { app, registerHandler } = createApp();
 			(registerHandler.list as ReturnType<typeof vi.fn>).mockReturnValue([
@@ -464,17 +455,12 @@ describe("ApiServer", () => {
 		});
 	});
 
-	// Sin host explícito, `listen` bindea 0.0.0.0 y la API —que no tiene
-	// autenticación— queda expuesta a la LAN entera. El firewall la tapaba,
-	// pero eso es una sola capa: el binding tiene que ser loopback por sí mismo.
 	describe("binding", () => {
 		it("escucha solo en loopback, no en todas las interfaces", async () => {
 			const { server } = createApp();
 
 			const http = server.start();
 			try {
-				// `listen` es asíncrono: si aún no ha emitido, se espera; si ya
-				// emitió, engancharse después colgaría el test para siempre.
 				if (!http.listening) {
 					await new Promise<void>((resolve) => http.once("listening", resolve));
 				}

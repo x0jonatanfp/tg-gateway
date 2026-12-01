@@ -51,13 +51,11 @@ export async function callTelegramTool(
 	};
 }
 
-/** Servidor MCP stdio con la tool `telegram`. */
 export function createTelegramMcpServer(deps: TelegramUseCaseDeps): Server {
 	const server = new Server(
 		{ name: "tg-mcp", version: "0.1.0" },
 		{
 			capabilities: { tools: {} },
-			// Estándar MCP: el cliente las recibe en `initialize`.
 			instructions: TELEGRAM_SERVER_INSTRUCTIONS,
 		},
 	);

@@ -35,11 +35,6 @@ describe("isTransientNetworkError", () => {
 	});
 
 	it("returns true for fetch-failed wrapping even when cause.code is not in the transient set", () => {
-		// "fetch failed" es el marker genérico que pone undici; la heurística
-		// del helper lo trata como transitorio siempre, independientemente del
-		// cause.code. En la práctica undici no produce este mensaje para
-		// EACCESS o errores no-transitorios, pero si lo hiciera, reintentarlo
-		// no causa daño.
 		const err = new TypeError("fetch failed", {
 			cause: { code: "EACCES" },
 		});

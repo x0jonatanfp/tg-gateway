@@ -3,9 +3,7 @@ export interface SendResult {
 }
 
 export interface TgHealth {
-	/** Veredicto del gateway: Telegram responde y el breaker está sano. */
 	ok: boolean;
-	/** El proceso del gateway está vivo (aunque Telegram no responda). */
 	alive: boolean;
 	uptimeSeconds: number;
 	breaker?: { state: string; failures: number };
@@ -40,10 +38,6 @@ export interface DeleteMessageInput {
 	messageId: number;
 }
 
-/**
- * Cliente fino de la API HTTP de tg-gateway. El gateway sigue siendo el
- * servicio: aquí no hay token, ni polling, ni lógica de Telegram.
- */
 export interface TgGatewayPort {
 	health(): Promise<TgHealth>;
 	sendText(input: SendTextInput): Promise<SendResult>;

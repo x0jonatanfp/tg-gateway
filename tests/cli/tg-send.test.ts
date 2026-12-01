@@ -10,9 +10,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// El helper tg-send.mjs vive en este repo y se despliega en dist/ porque lo
-// usan crons y scripts externos. Estos tests vigilan su contrato de línea de
-// comandos sin enviar nada a Telegram.
 const sourceScript = new URL("../../scripts/tg-send.mjs", import.meta.url)
 	.pathname;
 
@@ -30,8 +27,6 @@ function run(
 		execFileSync(process.execPath, [scriptPath, ...args], {
 			stdio: "pipe",
 			encoding: "utf8",
-			// Entorno explícito: si heredara el del test runner, el resultado
-			// dependería de la máquina y no solo de lo que declara cada test.
 			env: { PATH: process.env.PATH ?? "", ...options.env },
 			cwd: options.cwd,
 		});
@@ -42,19 +37,16 @@ function run(
 	}
 }
 
-/** Directorio temporal sin `.env`. */
 function emptyDir(prefix = "tg-send-cwd-"): string {
 	return mkdtempSync(join(tmpdir(), prefix));
 }
 
-/** Fichero de entorno temporal con el contenido dado. */
 function envFile(content: string): string {
 	const file = join(mkdtempSync(join(tmpdir(), "tg-send-env-")), "env");
 	writeFileSync(file, content);
 	return file;
 }
 
-/** Instalación de mentira: `<install>/dist/tg-send.mjs` + `<install>/.env`. */
 function install(options: { env?: string } = {}): {
 	installDir: string;
 	scriptPath: string;
@@ -70,8 +62,6 @@ function install(options: { env?: string } = {}): {
 	return { installDir, scriptPath };
 }
 
-// `--text ""` resuelve el chat y luego rechaza el texto vacío: sirve para
-// comprobar la resolución sin red y sin enviar nada.
 const PROBE = ["--text", "", "--url", "http://127.0.0.1:9"];
 
 describe("tg-send.mjs", () => {
@@ -81,9 +71,6 @@ describe("tg-send.mjs", () => {
 		expect(result.stderr).toContain("--files");
 	});
 
-	// Invocado por un enlace simbólico, `process.argv[1]` es la ruta del enlace:
-	// compararla tal cual con `import.meta.url` hacía que el script no arrancara
-	// y saliera con 0 sin imprimir nada.
 	it("se ejecuta también a través de un enlace simbólico", () => {
 		const link = join(emptyDir("tg-send-link-"), "tg-send.mjs");
 		symlinkSync(sourceScript, link);
@@ -95,8 +82,6 @@ describe("tg-send.mjs", () => {
 	});
 
 	it("importarlo no ejecuta el CLI", async () => {
-		// Si `main()` corriera, el process.exit(2) del usage se llevaría por
-		// delante el proceso de test.
 		const mod = await import("../../scripts/tg-send.mjs");
 		expect(typeof mod.defaultEnvFileFor).toBe("function");
 	});
@@ -117,12 +102,11 @@ describe("tg-send.mjs", () => {
 				env: "TG_ALLOWED_CHATS=-1000000000001\n",
 			});
 			const result = run(scriptPath, PROBE, { cwd: emptyDir() });
-			// El chat se resolvió: el fallo es el texto vacío, no la resolución.
 			expect(result.stderr).toContain("El texto está vacío");
 		});
 
 		it("ignora un .env del directorio de trabajo", () => {
-			const { scriptPath } = install(); // sin .env junto a la instalación
+			const { scriptPath } = install();
 			const cwd = emptyDir();
 			writeFileSync(join(cwd, ".env"), "TG_ALLOWED_CHATS=-1000000000001\n");
 
@@ -136,8 +120,6 @@ describe("tg-send.mjs", () => {
 			const { scriptPath } = install({
 				env: "TG_ALLOWED_CHATS=-1000000000001\n",
 			});
-			// Fichero sin TG_ALLOWED_CHATS: si mandara el de la instalación,
-			// el chat se resolvería y el error sería el del texto vacío.
 			const result = run(scriptPath, PROBE, {
 				env: { TG_GATEWAY_ENV_FILE: envFile("# sin chats\n") },
 				cwd: emptyDir(),

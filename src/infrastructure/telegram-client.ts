@@ -14,16 +14,11 @@ import {
 	isTransientNetworkError,
 } from "../domain/services/transient-network.ts";
 
-// `String(err)` de un fallo de fetch da "TypeError: fetch failed" y esconde la
-// causa real. Expone el errno subyacente (e.cause.code) para poder diagnosticar.
 function errInfo(err: unknown): { error: string; cause?: string } {
 	const e = err as Error & { cause?: { code?: string; message?: string } };
 	return { error: String(err), cause: e?.cause?.code ?? e?.cause?.message };
 }
 
-// Timeouts por método (ms). Las llamadas JSON son rápidas y la API suele
-// responder en pocos cientos de ms; los multipart (foto/video) viajan
-// archivos enteros y merecen más margen.
 const METHOD_TIMEOUTS_MS: Record<string, number> = {
 	sendMessage: 15_000,
 	sendPhoto: 60_000,
@@ -37,10 +32,6 @@ const METHOD_TIMEOUTS_MS: Record<string, number> = {
 
 const MAX_RATE_LIMIT_ATTEMPTS = 3;
 
-/**
- * Descripción del rechazo de Telegram (`{ok:false, description}`) para poder
- * devolverla al llamador. Antes estas dos operaciones la tiraban.
- */
 async function telegramError(res: Response): Promise<string> {
 	const body = await res.text().catch(() => "");
 	let description: string | undefined;
@@ -48,17 +39,11 @@ async function telegramError(res: Response): Promise<string> {
 		const parsed = JSON.parse(body) as { description?: unknown };
 		if (typeof parsed.description === "string") description = parsed.description;
 	} catch {
-		// Cuerpo no JSON: se usa el texto crudo recortado.
 	}
 	const text = (description ?? body).slice(0, 300).trim();
 	return text === "" ? `HTTP ${res.status}` : text;
 }
 
-// Circuit breaker: cuando el endpoint de Telegram acumula N fallos consecutivos de
-// red (salidas que terminan en throw después de agotar los retries internos),
-// dejamos de pegarle durante un cooldown. Al expirar, permitimos UNA llamada de
-// prueba (half-open). Si esa pasa, cerramos; si falla, reabrimos y reiniciamos el
-// cooldown. Esto evita martillear un host caído y llena los logs de ruido.
 type BreakerState = "closed" | "open" | "half_open";
 
 class CircuitBreakerOpenError extends Error {
@@ -69,44 +54,11 @@ class CircuitBreakerOpenError extends Error {
 }
 
 export interface TelegramClientOptions {
-	/**
-	 * Reintentos ante errores de red transitorios (default 3).
-	 * Poner 0 para deshabilitar (útil en tests que mockean fetch).
-	 */
 	retries?: number;
-	/**
-	 * Métodos que NO se reintentan automáticamente. Por defecto, los
-	 * multipart uploads (sendPhoto, sendVideo): un fallo a mitad del body
-	 * puede haber dejado bytes en el servidor y un retry produce
-	 * duplicados. `sendMessage` y compañía sí reintentan porque el body
-	 * es pequeño y entra en un solo paquete TCP.
-	 */
 	noRetryMethods?: string[];
-	/**
-	 * Overrides de timeout por método (ms). Si una clave está presente,
-	 * se usa en lugar del default del mapa interno. Las claves válidas
-	 * son las del mapa METHOD_TIMEOUTS_MS. Típicamente poblado desde
-	 * `cfg.apiTimeouts` (env vars TG_TIMEOUT_*_MS).
-	 */
 	timeouts?: Partial<Record<string, number>>;
-	/**
-	 * Fallos consecutivos de red (post-retries) que disparan el circuit
-	 * breaker. Default 5 — suficiente para absorber un blip corto y
-	 * suficiente para detectar outages reales.
-	 */
 	circuitBreakerThreshold?: number;
-	/**
-	 * Tiempo de pausa cuando el breaker abre (ms). Default 30_000.
-	 */
 	circuitBreakerCooldownMs?: number;
-	/**
-	 * Caducidad de la llamada de prueba en half-open (ms). Default 20_000.
-	 *
-	 * Sin esto, una prueba que se queda colgada (o que falla y su reintento ve
-	 * la prueba "en vuelo") deja el breaker atascado en half_open para siempre:
-	 * todas las llamadas siguientes se rechazan, sin red y sin recuperación.
-	 * Pasado este plazo, otra llamada puede tomar el relevo como prueba.
-	 */
 	circuitBreakerHalfOpenMs?: number;
 }
 
@@ -144,10 +96,6 @@ export class TelegramClient implements TelegramPort {
 		this.cbHalfOpenMs = options.circuitBreakerHalfOpenMs ?? 20_000;
 	}
 
-	// Sincrónica. Antes de cada fetch: si el breaker está abierto y dentro del
-	// cooldown, lanza. Si está abierto y el cooldown expiró, transiciona a
-	// half-open y permite UNA llamada. Si está half-open y otra llamada entra
-	// antes de que la primera resuelva, la bloquea.
 	private beforeAttempt(): void {
 		if (this.breaker.state === "open") {
 			if (Date.now() - this.breaker.openedAt < this.cbCooldownMs) {
@@ -159,8 +107,6 @@ export class TelegramClient implements TelegramPort {
 			this.breaker.state === "half_open" &&
 			this.breaker.probeInFlight
 		) {
-			// Hay una prueba en vuelo: el resto se rechaza... salvo que lleve
-			// demasiado tiempo y haga falta relevarla.
 			const ageMs = Date.now() - this.breaker.probeStartedAt;
 			if (ageMs <= this.cbHalfOpenMs) {
 				throw new CircuitBreakerOpenError();
@@ -178,11 +124,7 @@ export class TelegramClient implements TelegramPort {
 		}
 	}
 
-	// Cualquier respuesta (4xx, 5xx, 429 incluido) significa que la red está
-	// sana: el endpoint responde. Reset contador.
 	private recordSuccess(): void {
-		// Sólo logueamos la transición (closed/hit limit → recovering). Llamarlo
-		// en cada éxito es ruido innecesario.
 		if (this.breaker.state !== "closed") {
 			logger.debug("tg circuit breaker closed", {
 				previousState: this.breaker.state,
@@ -194,9 +136,6 @@ export class TelegramClient implements TelegramPort {
 		this.breaker.probeInFlight = false;
 	}
 
-	// Llamada por catch cuando los retries internos se agotaron y el error es
-	// transitorio. Cualquier fallo en half-open reabre; en closed incrementa
-	// hasta el threshold. Si ya estaba open, no tocamos el contador.
 	private recordFailure(): void {
 		if (this.breaker.state === "open") return;
 		this.breaker.failures++;
@@ -241,7 +180,6 @@ export class TelegramClient implements TelegramPort {
 		return this.timeouts[method] ?? METHOD_TIMEOUTS_MS[method] ?? 15_000;
 	}
 
-	/** Estado del circuit breaker, para /health y para los vigilantes. */
 	breakerInfo(): {
 		state: BreakerState;
 		failures: number;
@@ -260,11 +198,6 @@ export class TelegramClient implements TelegramPort {
 		};
 	}
 
-	/**
-	 * Sonda barata (getMe, no envía nada a nadie) para que un vigilante pueda
-	 * cerrar el breaker en cuanto Telegram vuelva. Respeta el breaker: si está
-	 * dentro del cooldown devuelve ok:false sin tocar la red.
-	 */
 	async probeHealth(): Promise<{
 		ok: boolean;
 		state: BreakerState;
@@ -291,13 +224,6 @@ export class TelegramClient implements TelegramPort {
 		}
 	}
 
-	// tgFetch maneja dos dimensiones de retry en contadores separados:
-	//  - `rate` para 429 (llegó respuesta, el servidor nos rate-limita)
-	//  - `net`  para errores de red transitorios (ni siquiera obtuvimos
-	//           respuesta, así que reenviar es seguro para métodos con
-	//           body chico; para multipart ver noRetryMethods).
-	// No se mezclan en un mismo contador porque tienen semánticas muy
-	// distintas: si obtuvimos respuesta, los bytes llegaron enteros.
 	private async tgFetch(
 		method: string,
 		init: RequestInit,
@@ -324,7 +250,6 @@ export class TelegramClient implements TelegramPort {
 						attempt: counter.rate + 1,
 					});
 					await new Promise((r) => setTimeout(r, (retryAfter + 0.5) * 1000));
-					// Resetear `net` porque esta rama sí recibió respuesta.
 					return this.tgFetch(method, init, {
 						rate: counter.rate + 1,
 						net: 0,
@@ -332,17 +257,9 @@ export class TelegramClient implements TelegramPort {
 				}
 				return res;
 			} catch (err) {
-				// Si esta llamada era la prueba de half-open, ha terminado:
-				// liberamos el relevo. Sin esto, el reintento veía la prueba
-				// "en vuelo", lanzaba CircuitBreakerOpenError y el breaker se
-				// quedaba en half_open para siempre (incidente del 30-sep-2026:
-				// ocho horas con Telegram mudo).
 				if (this.breaker.state === "half_open") {
 					this.breaker.probeInFlight = false;
 				}
-				// El breaker es un error de nuestra propia decisión, no de la red:
-				// no cuenta como fallo para el breaker y no entra en la lógica de
-				// retry. Sale inmediatamente.
 				if (err instanceof CircuitBreakerOpenError) {
 					throw err;
 				}
@@ -388,8 +305,6 @@ export class TelegramClient implements TelegramPort {
 				const reason = await res.text().catch(() => "");
 				const isFormatError = /parse|entit/i.test(reason);
 				if (!isFormatError) {
-					// No es un problema de Markdown (p. ej. "chat not found",
-					// token inválido): reintentar sin parse_mode no arregla nada.
 					logger.warn("sendMessage falló (sin fallback)", {
 						parseMode: body.parse_mode,
 						status: res.status,
@@ -399,9 +314,6 @@ export class TelegramClient implements TelegramPort {
 					this.logOperation("sendMessage", msg.chatId, startedAt, false, undefined, msg.text);
 					return null;
 				}
-				// Telegram rechazó el formato. Reintentamos en crudo para no
-				// perder el mensaje, pero dejamos constancia: el texto llegará
-				// con las etiquetas visibles y eso es un bug de quien lo compuso.
 				logger.warn("sendMessage parse_mode fallback", {
 					parseMode: body.parse_mode,
 					status: res.status,
@@ -496,11 +408,6 @@ export class TelegramClient implements TelegramPort {
 		}
 	}
 
-	/**
-	 * Álbum de fotos (sendMediaGroup), un solo mensaje. Telegram exige entre 2 y
-	 * 10 items; el pie va SOLO en la primera porque, si varias fotos lo llevan,
-	 * los clientes no muestran ninguno. Devuelve el primer mensaje del grupo.
-	 */
 	async sendMediaGroup(group: OutgoingMediaGroup): Promise<SendResult | null> {
 		const startedAt = performance.now();
 		if (group.filePaths.length < 2 || group.filePaths.length > 10) {

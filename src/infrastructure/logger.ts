@@ -9,12 +9,6 @@ const redactWebhookFields = winston.format((info) => {
 	return info;
 });
 
-/**
- * Añade el `requestId` del contexto activo al registro.
- *
- * Solo se asigna cuando hay contexto: con `??=` una línea fuera de un request
- * acabaría con un ` {}` pegado al final en el formato de consola.
- */
 export function addRequestId(
 	info: winston.Logform.TransformableInfo,
 ): winston.Logform.TransformableInfo {

@@ -611,7 +611,7 @@ describe("TelegramClient", () => {
 			const result = await limited.sendMessage({ chatId: "1", text: "hi" });
 
 			expect(result).toBeNull();
-			expect(fetch).toHaveBeenCalledTimes(3); // 1 initial + 2 retries
+			expect(fetch).toHaveBeenCalledTimes(3);
 		});
 
 		it("does not retry errors that are not transient", async () => {
@@ -656,9 +656,6 @@ describe("TelegramClient", () => {
 		});
 
 		it("resets the network retry counter when retrying from a 429", async () => {
-			// 1st fetch: 429 (rate=0 → recurse with rate=1, net=0)
-			// 2nd fetch: ECONNRESET (net=0 → network retry)
-			// 3rd fetch: 200 OK
 			vi.mocked(fetch)
 				.mockResolvedValueOnce(rateLimitResponse(0))
 				.mockRejectedValueOnce(transientNetworkError())
@@ -686,9 +683,6 @@ describe("TelegramClient", () => {
 					}),
 				);
 
-			// The retry call shouldn't happen; sendMessage returns null on
-			// the failure. Two calls would only happen if retry kicked in,
-			// which it shouldn't.
 			const result = await noRetry.sendMessage({ chatId: "1", text: "hi" });
 
 			expect(result).toBeNull();
@@ -767,7 +761,6 @@ describe("TelegramClient", () => {
 
 			await clientWithOverride.deleteMessage("1", 1);
 
-			// deleteMessage default es 15000 (no aparece en overrides)
 			expect(timeoutSpy).toHaveBeenCalledWith(15_000);
 			timeoutSpy.mockRestore();
 		});
@@ -799,8 +792,6 @@ describe("TelegramClient", () => {
 			await noRetry.deleteMessage("1", 3);
 			expect(fetch).toHaveBeenCalledTimes(3);
 
-			// Cuarta llamada: el breaker está abierto, sendMessage/deleteMessage
-			// capturan el error y devuelven sin volver a llamar fetch.
 			const beforeCount = vi.mocked(fetch).mock.calls.length;
 			await noRetry.deleteMessage("1", 4);
 			expect(vi.mocked(fetch).mock.calls.length).toBe(beforeCount);
@@ -820,12 +811,11 @@ describe("TelegramClient", () => {
 				.mockRejectedValueOnce(transientErr())
 				.mockRejectedValueOnce(transientErr());
 
-			await noRetry.deleteMessage("1", 1); // fails, count=1
-			await noRetry.deleteMessage("1", 2); // fails, count=2
-			await noRetry.deleteMessage("1", 3); // success -> resets to 0
-			await noRetry.deleteMessage("1", 4); // fails, count=1
-			await noRetry.deleteMessage("1", 5); // fails, count=2
-			// Breaker sigue cerrado: ningún fetch fue interceptado por el breaker.
+			await noRetry.deleteMessage("1", 1);
+			await noRetry.deleteMessage("1", 2);
+			await noRetry.deleteMessage("1", 3);
+			await noRetry.deleteMessage("1", 4);
+			await noRetry.deleteMessage("1", 5);
 			expect(fetch).toHaveBeenCalledTimes(5);
 		});
 
@@ -851,14 +841,13 @@ describe("TelegramClient", () => {
 
 			await noRetry.deleteMessage("1", 1);
 			await noRetry.deleteMessage("1", 2);
-			// Aún dentro del cooldown: no se invoca fetch.
 			const beforeCooldownCalls = vi.mocked(fetch).mock.calls.length;
 			await noRetry.deleteMessage("1", 99);
 			expect(vi.mocked(fetch).mock.calls.length).toBe(beforeCooldownCalls);
 
 			vi.setSystemTime(baseTime + 10_001);
-			await noRetry.deleteMessage("1", 3); // half-open trial succeeds → closed
-			await noRetry.deleteMessage("1", 4); // breaker cerrado, fetch se invoca
+			await noRetry.deleteMessage("1", 3);
+			await noRetry.deleteMessage("1", 4);
 			expect(fetch).toHaveBeenCalledTimes(4);
 			vi.useRealTimers();
 		});
@@ -876,14 +865,13 @@ describe("TelegramClient", () => {
 			vi.mocked(fetch)
 				.mockRejectedValueOnce(transientErr())
 				.mockRejectedValueOnce(transientErr())
-				.mockRejectedValueOnce(transientErr()); // half-open trial que falla
+				.mockRejectedValueOnce(transientErr());
 
 			await noRetry.deleteMessage("1", 1);
-			await noRetry.deleteMessage("1", 2); // count=2 → opens
+			await noRetry.deleteMessage("1", 2);
 			vi.setSystemTime(baseTime + 10_001);
-			await noRetry.deleteMessage("1", 3); // half-open trial fails → re-opens
+			await noRetry.deleteMessage("1", 3);
 
-			// Inmediatamente después del trial fallido, debe estar abierto otra vez.
 			const beforeRetryCalls = vi.mocked(fetch).mock.calls.length;
 			vi.setSystemTime(baseTime + 10_002);
 			await noRetry.deleteMessage("1", 4);
@@ -910,25 +898,19 @@ describe("TelegramClient", () => {
 				);
 
 			await noRetry.deleteMessage("1", 1);
-			await noRetry.deleteMessage("1", 2); // opens (threshold=2)
+			await noRetry.deleteMessage("1", 2);
 
 			vi.setSystemTime(baseTime + 10_001);
-			// Disparamos la trial sin await; dejamos microtasks para que el
-			// beforeAttempt corra y registre el fetch (state → half_open).
 			const trialPromise = noRetry.deleteMessage("1", 100);
 			await Promise.resolve();
 			await Promise.resolve();
-			// 3 fetches hasta ahora: 2 trips + 1 trial registrada.
 			expect(vi.mocked(fetch).mock.calls.length).toBe(3);
 
-			// Mientra la trial sigue "en vuelo", nuevas llamadas deben fast-fail
-			// sin volver a llamar fetch (state = half_open).
 			await noRetry.deleteMessage("1", 3);
 			await noRetry.deleteMessage("1", 4);
 			await noRetry.deleteMessage("1", 5);
 			expect(vi.mocked(fetch).mock.calls.length).toBe(3);
 
-			// Resolvemos la trial para cerrar la promesa sin dejar tests colgados.
 			resolveTrial!(okResponse({ ok: true, result: { message_id: 1, chat: { id: 1 } } }));
 			await trialPromise;
 
@@ -943,11 +925,9 @@ describe("TelegramClient", () => {
 			vi.mocked(fetch).mockResolvedValue(
 				new Response(null, { status: 400 }),
 			);
-			// deleteMessage no tiene fallback de parse_mode, así que es 1 fetch por call.
 			await noRetry.deleteMessage("1", 1);
 			await noRetry.deleteMessage("1", 2);
 			await noRetry.deleteMessage("1", 3);
-			// 3 fetches, breaker cerrado (4xx cuenta como éxito de red).
 			expect(fetch).toHaveBeenCalledTimes(3);
 		});
 
@@ -964,7 +944,7 @@ describe("TelegramClient", () => {
 			vi.mocked(fetch).mockRejectedValue(transientErr());
 
 			await noRetry.deleteMessage("1", 1);
-			await noRetry.deleteMessage("1", 2); // trips
+			await noRetry.deleteMessage("1", 2);
 			expect(warnSpy).toHaveBeenCalledWith(
 				"tg circuit breaker opened",
 				expect.objectContaining({
@@ -991,19 +971,15 @@ describe("TelegramClient", () => {
 				.mockResolvedValue(new Response(null, { status: 200 }));
 
 			await noRetry.deleteMessage("1", 1);
-			await noRetry.deleteMessage("1", 2); // trips (failures=2, state=open)
+			await noRetry.deleteMessage("1", 2);
 
-			// Llamadas adicionales mientras el breaker sigue abierto no deben
-			// invocar fetch NI incrementar failures (que ya estaba en 2).
 			const beforeCalls = vi.mocked(fetch).mock.calls.length;
 			await noRetry.deleteMessage("1", 3);
 			await noRetry.deleteMessage("1", 4);
 			expect(vi.mocked(fetch).mock.calls.length).toBe(beforeCalls);
 
 			vi.setSystemTime(baseTime + 10_001);
-			// half-open trial succeeds; recordSuccess resetea failures → 0.
 			await noRetry.deleteMessage("1", 5);
-			// Siguiente llamada con breaker cerrado, fetch se invoca normalmente.
 			await noRetry.deleteMessage("1", 6);
 			expect(vi.mocked(fetch).mock.calls.length).toBe(beforeCalls + 2);
 			vi.useRealTimers();
@@ -1041,13 +1017,6 @@ describe("TelegramClient.sendChatAction", () => {
 	});
 });
 
-/**
- * Regresión del 30-sep-2026: con los reintentos por defecto, una prueba de
- * half-open que fallaba dejaba el breaker atascado en `half_open` PARA
- * SIEMPRE (el reintento veía la prueba "en vuelo" y lanzaba
- * CircuitBreakerOpenError, que no cuenta como fallo). Telegram quedó mudo
- * ocho horas hasta un reinicio manual.
- */
 describe("TelegramClient — recuperación del circuit breaker", () => {
 	const transientErr = () =>
 		new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
@@ -1065,18 +1034,15 @@ describe("TelegramClient — recuperación del circuit breaker", () => {
 		});
 		vi.mocked(fetch).mockRejectedValue(transientErr());
 
-		// retries: 1 → cada llamada agota 2 intentos y suma UN fallo.
 		await client.deleteMessage("1", 1);
 		await client.deleteMessage("1", 2);
 		expect(client.breakerInfo().state).toBe("open");
 
-		// Pasado el cooldown, la prueba también falla: debe volver a abrir.
 		await new Promise((r) => setTimeout(r, 60));
 		await client.deleteMessage("1", 3);
 		expect(client.breakerInfo().state).toBe("open");
 		expect(client.breakerInfo().probeInFlight).toBe(false);
 
-		// Y no está atascado: tras otro cooldown vuelve a intentar la red.
 		await new Promise((r) => setTimeout(r, 60));
 		const beforeCount = vi.mocked(fetch).mock.calls.length;
 		await client.deleteMessage("1", 4);
@@ -1103,19 +1069,17 @@ describe("TelegramClient — recuperación del circuit breaker", () => {
 				okResponse({ ok: true, result: { message_id: 9, chat: { id: 1 } } }),
 			);
 
-		await client.deleteMessage("1", 1); // threshold 1 → abre
+		await client.deleteMessage("1", 1);
 		await new Promise((r) => setTimeout(r, 25));
-		const hangingCall = client.deleteMessage("1", 2); // toma la prueba y no responde
+		const hangingCall = client.deleteMessage("1", 2);
 		await new Promise((r) => setTimeout(r, 10));
 		expect(client.breakerInfo().state).toBe("half_open");
 		expect(client.breakerInfo().probeInFlight).toBe(true);
 
-		// Pasada la caducidad, otra llamada releva la prueba y esta sí responde.
 		await new Promise((r) => setTimeout(r, 40));
 		await client.deleteMessage("1", 3);
 		expect(client.breakerInfo().state).toBe("closed");
 
-		// Limpieza: resolvemos la prueba vieja para no dejar promesas colgadas.
 		resolveProbe?.(okResponse({ ok: true, result: { message_id: 1, chat: { id: 1 } } }));
 		await hangingCall;
 	});

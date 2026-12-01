@@ -14,11 +14,6 @@ export interface ForwardOptions {
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_RETRIES = 0;
 
-/**
- * POST an update to a webhook URL with optional retry on transient network errors.
- * 4xx/5xx responses are never retried — the receiver may have partially processed
- * the payload and a retry would duplicate non-idempotent side effects.
- */
 export async function forwardUpdate(
 	webhook: string,
 	update: IncomingUpdate,
@@ -27,8 +22,6 @@ export async function forwardUpdate(
 	const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 	const retries = options.retries ?? DEFAULT_RETRIES;
 
-	// Node.js fetch rechaza URLs con credenciales embebidas. Las extraemos,
-	// limpiamos la URL y las enviamos como Authorization: Basic.
 	const parsedUrl = new URL(webhook);
 	const cleanUrl = parsedUrl.username || parsedUrl.password
 		? (() => {
@@ -54,8 +47,6 @@ export async function forwardUpdate(
 				signal: AbortSignal.timeout(timeoutMs),
 			});
 			if (res.ok) return;
-			// 4xx/5xx: NO se reintenta. El receptor puede haber procesado
-			// parcialmente y un retry duplicaría efectos no idempotentes.
 			logger.warn("forward failed", {
 				webhook: redactWebhookCredentials(webhook),
 				status: res.status,

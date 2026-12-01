@@ -12,15 +12,9 @@ export interface AppConfig {
 	circuitBreakerThreshold: number;
 	circuitBreakerCooldownMs: number;
 	circuitBreakerHalfOpenMs: number;
-	/**
-	 * Cada cuánto un vigilante sondea Telegram cuando el breaker no está
-	 * cerrado (ms). 0 lo desactiva.
-	 */
 	circuitWatchdogMs: number;
 }
 
-// Env vars per Telegram API method. Si no se definen, los defaults vive en
-// el cliente (co-localizados con su uso). El config solo aporta overrides.
 const API_TIMEOUT_ENV: Record<string, string> = {
 	sendMessage: "TG_TIMEOUT_SEND_MESSAGE_MS",
 	sendPhoto: "TG_TIMEOUT_SEND_PHOTO_MS",
@@ -56,16 +50,10 @@ export function loadConfig(): AppConfig {
 			process.env.TG_CIRCUIT_BREAKER_THRESHOLD,
 			5,
 		),
-		// 30 s por defecto: suficiente para quel un pico corto de Telegram se
-		// recupere sin necesidad de intervención; corto para no bloquear tráfico
-		// legítimo cuando el endpoint eleva 429 reales por sobrecarga.
 		circuitBreakerCooldownMs: parsePositiveMs(
 			process.env.TG_CIRCUIT_BREAKER_COOLDOWN_MS,
 			30_000,
 		),
-		// Caducidad de la prueba en half-open. Tiene que ser mayor que el
-		// timeout de una llamada (15 s en los métodos JSON) para no relevar una
-		// prueba que aún puede responder.
 		circuitBreakerHalfOpenMs: parsePositiveMs(
 			process.env.TG_CIRCUIT_BREAKER_HALF_OPEN_MS,
 			20_000,
@@ -89,8 +77,6 @@ function loadApiTimeouts(): Record<string, number> {
 	return out;
 }
 
-// Parses a positive ms value or falls back to default. Empty/invalid → default.
-// Un valor 0 sería "sin timeout" (peligroso, se cuelga), así que lo filtramos.
 function parsePositiveMs(raw: string | undefined, fallback: number): number {
 	if (raw == null || raw === "") return fallback;
 	const n = Number(raw);
@@ -98,7 +84,6 @@ function parsePositiveMs(raw: string | undefined, fallback: number): number {
 	return n;
 }
 
-/** Como parsePositiveMs pero admite 0 (para "desactivado"). */
 function parseNonNegativeMs(raw: string | undefined, fallback: number): number {
 	if (raw == null || raw === "") return fallback;
 	const n = Number(raw);

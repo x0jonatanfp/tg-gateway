@@ -89,13 +89,11 @@ describe("instrucciones del servidor (estándar MCP)", () => {
 	});
 
 	it("no contiene secretos ni un chat_id concreto", () => {
-		// Token de bot de Telegram y valores de .env con forma de secreto.
 		expect(TELEGRAM_SERVER_INSTRUCTIONS).not.toMatch(
 			/\b\d{8,10}:[A-Za-z0-9_-]{30,}\b/,
 		);
 		expect(TELEGRAM_SERVER_INSTRUCTIONS).not.toMatch(/TG_[A-Z_]+=\S+/);
 		expect(TELEGRAM_SERVER_INSTRUCTIONS).not.toMatch(/chat_id\s*[:=]\s*-?\d+/);
-		// Ningún número con pinta de id (los límites y el puerto tienen 4 cifras).
 		expect(TELEGRAM_SERVER_INSTRUCTIONS).not.toMatch(/\b-?\d{6,}\b/);
 	});
 });

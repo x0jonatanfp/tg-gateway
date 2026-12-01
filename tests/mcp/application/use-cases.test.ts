@@ -7,7 +7,6 @@ import {
 } from "../../../src/mcp/domain/gateway-errors.ts";
 import type { TgGatewayPort } from "../../../src/mcp/domain/tg-gateway-port.ts";
 
-// ID reconocible: si aparece en una respuesta o en un log, el test falla.
 const CHAT_ID = "987654321";
 
 function setup() {

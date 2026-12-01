@@ -5,23 +5,8 @@ import { redactWebhookCredentials } from "./infrastructure/redact.ts";
 import { truncateLogText } from "./infrastructure/log-text.ts";
 import { loadConfig } from "./infrastructure/config.ts";
 
-// api.telegram.org publica registro A (IPv4) y AAAA (IPv6), pero este host no
-// tiene salida IPv6: la ruta v6 falla al instante (EHOSTUNREACH). fetch/undici
-// intentaba esa familia y devolvía "fetch failed" intermitente (el "Telégrafo
-// que pierde la voz"). Forzamos IPv4 primero para usar siempre la ruta válida.
 dns.setDefaultResultOrder("ipv4first");
 
-// Conexiones a Telegram: IPv4-only + keepalive cada 10s + pool limpia cada 30s.
-//
-// api.telegram.org publica AAAA (IPv6), pero este host no tiene ruta IPv6:
-// cada intento v6 devuelve ENETUNREACH. Incluso con ipv4first, el algoritmo
-// Happy Eyeballs de undici 8 / Node 24 puede intentar las dos familias en
-// paralelo. family:4 + autoSelectFamily:false lo fuerza a IPv4 siempre.
-//
-// El long-polling de /getUpdates deja el socket inactivo hasta ~30s. Si un
-// middlebox (NAT, firewall) mata conexiones idle, undici las reintenta reusar
-// de su pool interna (keepAliveMaxTimeout default 600s). Con 30s las evictamos
-// rápido: cada poll cycle usa una conexión fresca o recién validada.
 const agent = new Agent({
 	connect: {
 		keepAlive: true,
@@ -57,8 +42,6 @@ async function main() {
 		process.exit(1);
 	}
 
-	// Modo cerrado: sin chat permitido no entra nada. Que quede en el log, para
-	// no confundir "gateway cerrado" con "gateway caído".
 	if (cfg.allowedChats.length === 0) {
 		logger.warn(
 			"TG_ALLOWED_CHATS vacío: no se aceptará ningún update (gateway en modo cerrado)",
@@ -101,10 +84,6 @@ async function main() {
 	);
 	api.start();
 
-	// Vigilante del breaker: cuando no está cerrado, sondear Telegram con
-	// getMe (que no envía nada a nadie) y cerrarlo en cuanto responda. Sin
-	// esto, una caída de red de un minuto obligaba a reiniciar el servicio
-	// (incidente del 30-sep-2026: ocho horas mudo hasta el reinicio manual).
 	if (cfg.circuitWatchdogMs > 0) {
 		let lastState = telegram.breakerInfo().state;
 		const watchdog = setInterval(() => {
@@ -137,7 +116,6 @@ async function main() {
 		});
 	}
 
-	// Obtener ID del bot para ignorar mensajes enviados por sí mismo
 	const botId = await telegram.getMe();
 	if (botId) {
 		logger.info("bot identified", { botId });
@@ -146,12 +124,10 @@ async function main() {
 	const poller = new Poller(
 		{ token: cfg.tgToken, timeout: cfg.pollTimeout },
 		async (update) => {
-			// Ignorar mensajes enviados por el propio bot
 			if (botId && update.message?.from?.id === botId) {
 				return;
 			}
 
-			// Filtrar chats no permitidos
 			const chatId = update.message?.chat.id ?? update.callback_query?.message?.chat.id;
 			if (!isAllowedChat(chatId, cfg.allowedChats)) {
 				logger.debug("update from non-allowed chat", { chatId });

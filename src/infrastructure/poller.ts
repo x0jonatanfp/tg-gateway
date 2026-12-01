@@ -1,9 +1,6 @@
 import { logger } from "./logger.ts";
 import type { IncomingUpdate } from "../domain/entities/message.ts";
 
-// Timeout para el fetch de offset inicial. Este fetch debería responder
-// rápido (es un GET simple, no long-polling). Si en 10 s no responde,
-// probablemente la red esté caída y dejamos que systemd reintente.
 const BOOT_FETCH_TIMEOUT_MS = 10_000;
 
 export interface PollerConfig {
@@ -38,7 +35,6 @@ export class Poller {
 				this.offset = data.result[data.result.length - 1]!.update_id + 1;
 			}
 		} catch {
-			/* ignore initial offset fetch */
 		}
 
 		logger.info("polling started");
@@ -65,7 +61,6 @@ export class Poller {
 				const raw = await res.json();
 				const data = raw as { ok?: boolean; result?: IncomingUpdate[] };
 
-				// Poll correcto: volvemos al intervalo base.
 				if (consecutiveFailures > 0) {
 					logger.info("poll recovered", { failures: consecutiveFailures });
 					consecutiveFailures = 0;
@@ -88,13 +83,8 @@ export class Poller {
 				const e = err as Error & {
 					cause?: { code?: string; message?: string };
 				};
-				// Un TimeoutError del long-poll es el caso normal cuando Telegram
-				// no tiene updates que entregar: no es un fallo y no se registra
-				// (antes solo se silenciaba, ahora tampoco rompe la racha).
 				if (e?.name !== "TimeoutError") {
 					consecutiveFailures++;
-					// `fetch failed` no dice nada: la causa real (ECONNRESET,
-					// ETIMEDOUT, ENOTFOUND, EHOSTUNREACH…) viaja en `e.cause`.
 					const level = consecutiveFailures === 1 ? "warn" : "debug";
 					logger[level]("poll error, retrying", {
 						error: e?.message,
@@ -103,8 +93,6 @@ export class Poller {
 					});
 				}
 				await new Promise((r) => setTimeout(r, backoffMs));
-				// Backoff exponencial con techo: en una caída larga no spameamos
-				// el log ni martilleamos la red cada 2 s.
 				backoffMs = Math.min(backoffMs * 2, MAX_BACKOFF_MS);
 			}
 		}

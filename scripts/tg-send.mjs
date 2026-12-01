@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-/**
- * Helper para enviar texto, foto o vídeo por el tg-gateway local.
- *
- * Resuelve el chat privado por defecto leyendo la configuración real (sin
- * imprimirla), hace la llamada HTTP y comprueba la respuesta real del gateway.
- *
- * Uso:
- *   node tg-send.mjs --status
- *   node tg-send.mjs --text "mensaje" [--html|--markdown] [--chat ID]
- *   node tg-send.mjs --file /ruta/foto.jpg --type photo [--caption "..."]
- *   node tg-send.mjs --file /ruta/video.mp4 --type video [--caption "..."]
- *   node tg-send.mjs --files a.jpg b.jpg [c.jpg ...] [--caption "..."]
- */
 
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
@@ -20,14 +7,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const MAX_TEXT_LENGTH = 4096;
 const MAX_CAPTION_LENGTH = 1024;
-// De dónde sale el chat privado por defecto: primero los chats permitidos del
-// gateway (TG_ALLOWED_CHATS en su env file) y luego, si se declaran, los env
-// files de otros servicios que guardan un único TELEGRAM_CHAT_ID.
-//
-// El default se calcula desde la ruta de este script, nunca desde el cwd: los
-// cron lo lanzan desde directorios arbitrarios y un `.env` relativo leería el de
-// otro proyecto. En dist/tg-send.mjs resuelve a <install>/.env, el mismo que
-// carga el servicio.
 export function defaultEnvFileFor(scriptUrl) {
 	return fileURLToPath(new URL("../.env", scriptUrl));
 }
@@ -258,7 +237,6 @@ async function sendText(args) {
 	} else if (args.format === "markdown") {
 		payload.parse_mode = "Markdown";
 	} else {
-		// Texto plano seguro: HTML escapado para que nada se interprete.
 		payload.parse_mode = "HTML";
 		payload.text = escapeHtml(args.text);
 	}
@@ -275,10 +253,6 @@ async function sendFile(args) {
 			`El caption tiene ${args.caption.length} caracteres; Telegram admite máximo ${MAX_CAPTION_LENGTH}.`,
 		);
 	}
-	// El gateway lee el fichero desde SU directorio de trabajo: hay que mandarle
-	// la ruta ABSOLUTA. Con una ruta relativa responde ENOENT y el helper lo
-	// traduce como un «Telegram rechazó el envío» que no tiene nada que ver
-	// (comprobado el 10-09-2026 con una lámina de charts/).
 	const payload = { chat_id: chatId, file_path: path.resolve(args.file) };
 	if (args.caption) payload.caption = args.caption;
 	const endpoint = args.type === "photo" ? "/api/send-photo" : "/api/send-video";
@@ -296,7 +270,6 @@ async function sendAlbum(args) {
 			`El caption tiene ${args.caption.length} caracteres; Telegram admite máximo ${MAX_CAPTION_LENGTH} en el pie de un álbum.`,
 		);
 	}
-	// Rutas absolutas: el gateway lee los ficheros desde SU cwd (ver sendFile).
 	const payload = {
 		chat_id: chatId,
 		file_paths: args.files.map((file) => path.resolve(file)),
@@ -339,13 +312,6 @@ async function main() {
 	}
 }
 
-// Solo corre como programa: importarlo desde un test no debe lanzar el CLI ni
-// tocar process.exit.
-//
-// Se comparan rutas REALES: si se invoca por un enlace simbólico, `argv[1]` es
-// la ruta del enlace e `import.meta.url` la del fichero real. Sin resolverlo, el
-// script salía con código 0 sin ejecutar nada — fallo silencioso inaceptable en
-// algo que lanzan tareas programadas.
 function isMainModule(argvPath, moduleUrl) {
 	if (!argvPath) return false;
 	let real;

@@ -131,9 +131,6 @@ describe("Poller", () => {
 		await tick();
 		poller.stop();
 
-		// Sobrevive al fallo del fetch inicial y entra al loop de polling: la
-		// primera llamada es el offset inicial (que falla), la segunda ya es el
-		// primer getUpdates del bucle.
 		expect(fetch).toHaveBeenCalledTimes(2);
 	});
 
@@ -188,7 +185,6 @@ describe("Poller", () => {
 		vi.useFakeTimers();
 		const warnSpy = vi.spyOn(logger, "warn");
 		const infoSpy = vi.spyOn(logger, "info");
-		// `AbortSignal.timeout` rechaza con un DOMException cuyo name es este.
 		const timeout = Object.assign(new Error("timeout"), {
 			name: "TimeoutError",
 		});

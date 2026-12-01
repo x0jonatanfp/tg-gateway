@@ -26,10 +26,6 @@ export class ApiServer {
 		private editReplyMarkup: EditReplyMarkupUseCase,
 		private registerHandler: RegisterHandlerUseCase,
 		private telegram: TelegramPort,
-		/**
-		 * Control del circuit breaker: `info` lo publica /health y `probe`
-		 * fuerza una sonda (getMe) sin esperar al cooldown.
-		 */
 		private circuit?: {
 			info: () => Record<string, unknown>;
 			probe: () => Promise<Record<string, unknown>>;
@@ -54,8 +50,6 @@ export class ApiServer {
 		this.app.use(express.json({ limit: "50mb" }));
 		this.app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
-		// Un envío fallido (result null) NO es éxito: el llamador debe poder
-		// distinguir "enviado" de "Telegram lo rechazó".
 		this.respondSend = (res, result) => {
 			if (result == null) {
 				res.status(502).json({
@@ -67,19 +61,10 @@ export class ApiServer {
 			res.json({ ok: true, result });
 		};
 
-		// ── Health ──
 		this.app.get("/health", (_req, res) => {
-			// `ok` es el VEREDICTO: Telegram responde. Antes iba fijo en `true`, y
-			// eso solo decía "el proceso contesta": con el breaker abierto el
-			// endpoint seguía diciendo ok y quien lo leyera de buena fe se creía
-			// una salud que no estaba midiendo. Lo que dice "el proceso está
-			// vivo" es `alive`.
 			const breaker = this.circuit?.info();
 			const state = breaker?.state as string | undefined;
 			const failures = (breaker?.failures as number | undefined) ?? 0;
-			// Mismo criterio que el vigilante de otro servicio: cerrado y sin fallos
-			// recientes. El código de estado sigue siendo 200 para no romper a
-			// quien use `curl --fail` o `res.ok`: la verdad va en el cuerpo.
 			const ok = state ? state === "closed" && failures === 0 : true;
 			res.json({
 				ok,
@@ -89,8 +74,6 @@ export class ApiServer {
 			});
 		});
 
-		// Sonda del breaker a demanda: cierra el circuito si Telegram responde
-		// sin tener que reiniciar el servicio. Solo escucha en localhost.
 		this.app.post("/api/circuit/probe", async (_req, res) => {
 			if (!this.circuit) {
 				res.status(501).json({ ok: false, error: "circuit no disponible" });
@@ -100,7 +83,6 @@ export class ApiServer {
 			res.json({ ok: true, probe, breaker: this.circuit.info() });
 		});
 
-		// ── Enviar mensaje ──
 		this.app.post("/api/send", async (req, res) => {
 			try {
 				const result = await this.sendMessage.execute({
@@ -115,7 +97,6 @@ export class ApiServer {
 			}
 		});
 
-		// ── Enviar foto (archivo local) ──
 		this.app.post("/api/send-photo", async (req, res) => {
 			try {
 				const result = await this.sendPhoto.execute({
@@ -130,7 +111,6 @@ export class ApiServer {
 			}
 		});
 
-		// ── Enviar video ──
 		this.app.post("/api/send-video", async (req, res) => {
 			try {
 				const result = await this.sendVideo.execute({
@@ -145,7 +125,6 @@ export class ApiServer {
 			}
 		});
 
-		// ── Enviar álbum (media group) ──
 		this.app.post("/api/send-media-group", async (req, res) => {
 			try {
 				const filePaths = req.body.file_paths ?? req.body.filePaths ?? [];
@@ -160,7 +139,6 @@ export class ApiServer {
 			}
 		});
 
-		// ── Editar botones de un mensaje ──
 		this.app.post("/api/edit-reply-markup", async (req, res) => {
 			try {
 				const result = await this.editReplyMarkup.execute(
@@ -174,7 +152,6 @@ export class ApiServer {
 			}
 		});
 
-		// ── Eliminar mensaje ──
 		this.app.post("/api/delete-message", async (req, res) => {
 			try {
 				const result = await this.telegram.deleteMessage(
@@ -187,7 +164,6 @@ export class ApiServer {
 			}
 		});
 
-		// ── Responder callback query ──
 		this.app.post("/api/answer-callback", async (req, res) => {
 			try {
 				const cbId = req.body.callback_query_id ??
@@ -200,7 +176,6 @@ export class ApiServer {
 			}
 		});
 
-		// ── Indicador de escritura ──
 		this.app.post("/api/send-action", async (req, res) => {
 			try {
 				const chatId = String(req.body.chat_id ?? req.body.chatId);
@@ -212,7 +187,6 @@ export class ApiServer {
 			}
 		});
 
-		// ── Registrar handler para comandos ──
 		this.app.post("/api/register-handler", (req, res) => {
 			const { command, webhook } = req.body;
 			if (!command || !webhook) {
@@ -238,13 +212,7 @@ export class ApiServer {
 		});
 	}
 
-	/** Devuelve el servidor para poder comprobar en tests dónde quedó bindeado. */
 	start(): Server {
-		// Solo loopback: la API no tiene autenticación de ningún tipo y sus
-		// clientes son procesos locales (webhooks y scripts) que llaman por
-		// localhost. Sin host explícito, `listen` bindea 0.0.0.0 y cualquiera en
-		// la LAN puede registrar handlers, enviar mensajes por el bot o leer las
-		// credenciales embebidas en un webhook.
 		return this.app.listen(this.port, "127.0.0.1", () => {
 			logger.info("API server started", {
 				port: this.port,
@@ -253,11 +221,6 @@ export class ApiServer {
 		});
 	}
 
-	/**
-	 * Igual que un envío: `ok` solo si Telegram aceptó la orden. Estas dos rutas
-	 * devolvían `{ok:true}` pasara lo que pasara porque el cliente se tragaba
-	 * el error; ahora el 502 lleva la descripción real de Telegram.
-	 */
 	private respondOperation(
 		res: express.Response,
 		result: TelegramOperationResult,

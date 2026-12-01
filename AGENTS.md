@@ -98,10 +98,13 @@ Hexagonal architecture (ports & adapters) in three layers under `src/`:
   - `logger.ts`: winston, text format to stdout + optional JSON to a file
     (`TG_LOG_FILE`).
 
-`src/index.ts` is the composition root: it builds the undici `Agent` (forces IPv4 because the
-host has no IPv6 egress — see the comment there for the exact reason), instantiates all the
+`src/index.ts` is the composition root: it builds the undici `Agent` and instantiates all the
 use cases with their dependencies, starts `ApiServer` and the `Poller`, and filters updates by
-allowed chat and by the bot's own messages.
+allowed chat and by the bot's own messages. The `Agent` is IPv4-only on purpose (`family: 4`,
+`autoSelectFamily: false`, `dns.setDefaultResultOrder("ipv4first")`): `api.telegram.org`
+publishes AAAA records but this host has no IPv6 egress, so every v6 attempt fails with
+ENETUNREACH, and even with `ipv4first` the Happy Eyeballs algorithm of undici 8 / Node 24 may
+try both families in parallel.
 
 That filter is the **only gatekeeper** of the system: it is the only door that opens to the internet. It is
 closed by default — `TG_ALLOWED_CHATS` with an empty list (or undefined) **accepts no
@@ -140,3 +143,19 @@ All under port `PORT` (default 4000):
 - `isTransientNetworkError`/`backoffWithJitter` in `domain/services/transient-network.ts`
   are the only source of truth for "should I retry this?" — if a new network caller is added,
   use these functions instead of reimplementing the heuristic.
+- The `Agent` also keeps `keepAliveInitialDelay` at 10 s and `keepAliveMaxTimeout` at 30 s:
+  long polling leaves the socket idle until Telegram answers, and a middlebox (NAT, firewall)
+  may kill idle connections, so undici's 600 s default would hand out connections that are
+  already dead. The short timeout evicts them and each poll cycle gets a fresh or
+  recently validated socket.
+- A half-open probe must expire (`TG_CIRCUIT_BREAKER_HALF_OPEN_MS`): if it hangs, or a retry
+  sees it in flight, the breaker would stay `half_open` forever and reject every call. Past
+  that window another call takes over as the probe.
+- `forwardUpdate` extracts the credentials embedded in a webhook URL and sends them as
+  `Authorization: Basic`, because Node's `fetch` refuses URLs with userinfo.
+- `sendMediaGroup` puts the caption only on the first item: when several items carry one,
+  Telegram clients show none.
+- A `callback_query` whose `data` matches no registered handler falls back to `__default__`
+  with the data as the command text (`/approve 42`), so an inline button behaves like typed
+  text; empty data is dropped. Without this fallback the update was silently lost and the
+  button spinner just stopped.

@@ -29,7 +29,6 @@ export class HandleUpdateUseCase {
 	}
 
 	async execute(update: IncomingUpdate): Promise<boolean> {
-		// ── Callback query → ruteo por prefijo ──
 		if (update.callback_query) {
 			return this.routeCallback(update);
 		}
@@ -37,7 +36,6 @@ export class HandleUpdateUseCase {
 		const text = update.message?.text?.trim() ?? "";
 		const chatId = String(update.message?.chat.id ?? "");
 
-		// ── Comando → handler registrado ──
 		const cmd = (text.split(/\s+/)[0] ?? "").replace(
 			/@[a-zA-Z0-9_]+$/,
 			"",
@@ -49,7 +47,6 @@ export class HandleUpdateUseCase {
 			return true;
 		}
 
-		// ── Fallback al handler por defecto ──
 		const def = this.handlerRegistry.getHandler(DEFAULT_HANDLER);
 		const caption = update.message?.caption;
 		if (
@@ -83,8 +80,6 @@ export class HandleUpdateUseCase {
 		return false;
 	}
 
-	// ── private ────────────────────────────────────────────────────────
-
 	private async routeCallback(update: IncomingUpdate): Promise<boolean> {
 		const data = update.callback_query?.data ?? "";
 		const chatId = String(update.callback_query?.message?.chat.id ?? "");
@@ -101,12 +96,6 @@ export class HandleUpdateUseCase {
 				return true;
 			}
 		}
-		// Un callback sin handler específico cae al por defecto, igual que los
-		// mensajes: el data es el comando que el usuario habría tecleado
-		// ("/approve <id>"), así que el toque de un botón inline se trata como
-		// texto. Sin este fallback el update se descartaba en silencio: el
-		// spinner del botón se apagaba y no pasaba nada más. Se exige data no
-		// vacío para no reenviar callbacks degenerados sin nada que procesar.
 		if (data.trim()) {
 			const def = this.handlerRegistry.getHandler(DEFAULT_HANDLER);
 			if (def) {

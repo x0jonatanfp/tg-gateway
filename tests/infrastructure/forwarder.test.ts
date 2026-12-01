@@ -136,7 +136,7 @@ describe("forwardUpdate", () => {
 				retries: 2,
 			});
 
-			expect(fetch).toHaveBeenCalledTimes(3); // 1 + 2 retries
+			expect(fetch).toHaveBeenCalledTimes(3);
 		});
 
 		it("does not retry non-transient errors", async () => {

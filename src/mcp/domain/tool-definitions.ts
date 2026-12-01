@@ -1,9 +1,5 @@
 import { VALID_ACTIONS } from "./action-params.ts";
 
-// Una sola tool `telegram` con `action` + `params`, como life-mcp.
-// La descripción deja explícito lo que no puede olvidar el agente: no se
-// envía nada si el usuario no lo ha pedido en ese mismo momento.
-
 export const TELEGRAM_TOOL_NAME = "telegram";
 
 export const TELEGRAM_TOOL_ANNOTATIONS = {

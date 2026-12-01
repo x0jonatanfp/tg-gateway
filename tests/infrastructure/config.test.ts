@@ -115,8 +115,6 @@ describe("loadConfig", () => {
 	});
 
 		describe("descargas eliminadas", () => {
-			// La función de descargas ya no existe: si un .env viejo conserva estas
-			// variables, se ignoran en silencio en vez de romper el arranque.
 			it("ignora TG_DOWNLOAD_DIR, TG_POST_DOWNLOAD_SCRIPT y TG_MAX_CONCURRENT_DOWNLOADS", () => {
 				process.env.TG_DOWNLOAD_DIR = "/opt/media/inbox";
 				process.env.TG_POST_DOWNLOAD_SCRIPT = "/opt/tools/organize.sh";
@@ -194,7 +192,6 @@ describe("loadConfig", () => {
 
 	describe("apiTimeouts", () => {
 		beforeEach(() => {
-			// Limpiar overrides entre tests
 			for (const v of [
 				"TG_TIMEOUT_SEND_MESSAGE_MS",
 				"TG_TIMEOUT_SEND_PHOTO_MS",

@@ -4,8 +4,6 @@ import {
 	loadTgMcpConfig,
 } from "../../../src/mcp/infrastructure/config.ts";
 
-// Lo que calcula src/mcp/index.ts con import.meta.url: el .env junto a la
-// instalación, no uno relativo al directorio de trabajo.
 const INSTALL_ENV_FILE = "/opt/tg-gateway/.env";
 
 describe("configuración", () => {
@@ -19,7 +17,6 @@ describe("configuración", () => {
 	});
 
 	it("no inventa un .env relativo cuando no recibe default", () => {
-		// Un ".env" aquí sería el del cwd: justo el fallo que se está corrigiendo.
 		expect(loadTgMcpConfig({}).envFile).toBe("");
 	});
 

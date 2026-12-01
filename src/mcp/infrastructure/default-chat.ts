@@ -11,10 +11,6 @@ export interface DefaultChatResolverOptions {
 	envDefaultChatId?: string;
 }
 
-/**
- * Prioridad: chat explícito > TG_DEFAULT_CHAT_ID del entorno > primer valor de
- * TG_ALLOWED_CHATS en el .env del gateway. Solo se lee esa clave del fichero.
- */
 export function createDefaultChatResolver(
 	options: DefaultChatResolverOptions,
 ): ChatResolver {
@@ -33,7 +29,6 @@ export function createDefaultChatResolver(
 	};
 }
 
-/** Lee una clave de un .env sin cargar el resto ni exponerlo. */
 function envValue(file: string, key: string): string | undefined {
 	if (!existsSync(file)) return undefined;
 	let content: string;
